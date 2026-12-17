@@ -1,0 +1,30 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: background-eval-nightly
+  namespace: team-checkout
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    metadata:
+      labels:
+        app: background-eval-nightly
+        kueue.x-k8s.io/queue-name: background-evals-lq
+        kueue.x-k8s.io/priority-class: low
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: evaluator
+              image: busybox:1.36
+              command: ["sh", "-c", "echo running scheduled agent regression suite; sleep 180; echo done"]
+              resources:
+                requests:
+                  cpu: "1"
+                  memory: 2Gi
+                limits:
+                  cpu: "1"
+                  memory: 2Gi

@@ -1,0 +1,7 @@
+*.kubeconfig
+*kubeconfig*.yaml
+.ate-dev-env.sh
+tmp/
+.DS_Store
+__pycache__/
+*.py[cod]

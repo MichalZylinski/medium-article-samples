@@ -1,0 +1,49 @@
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: checkout-agents-pool
+  namespace: team-checkout
+  labels:
+    team: checkout
+    workload: checkout-agents
+spec:
+  replicas: 4
+  workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:v1.0.0
+  sandboxClasses:
+    - name: gvisor
+  template:
+    labels: # Propagated by atecontroller onto Deployment Pods so Kueue routes and gates the pool
+      kueue.x-k8s.io/queue-name: team-checkout-lq
+      kueue.x-k8s.io/priority-class: high
+    resources:
+      requests:
+        cpu: "1"
+        memory: 2Gi
+      limits:
+        cpu: "1"
+        memory: 2Gi
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: catalog-agents-pool
+  namespace: team-catalog
+  labels:
+    team: catalog
+    workload: catalog-agents
+spec:
+  replicas: 2
+  workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:v1.0.0
+  sandboxClasses:
+    - name: gvisor
+  template:
+    labels: # Propagated by atecontroller onto Deployment Pods so Kueue routes and gates the pool
+      kueue.x-k8s.io/queue-name: team-catalog-lq
+      kueue.x-k8s.io/priority-class: high
+    resources:
+      requests:
+        cpu: "1"
+        memory: 2Gi
+      limits:
+        cpu: "1"
+        memory: 2Gi

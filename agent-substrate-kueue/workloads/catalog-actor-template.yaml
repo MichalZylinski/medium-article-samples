@@ -1,0 +1,79 @@
+# Protojson-shaped ateapi.ActorTemplate applied via:
+#   kubectl ate create atespace team-catalog
+#   kubectl ate create actor-template -f workloads/catalog-actor-template.yaml
+# Keep workerSelector aligned with catalog-agents-pool metadata.labels so team-catalog actors
+# never schedule onto team-checkout's Kueue-funded WorkerPods.
+metadata:
+  atespace: team-catalog
+  name: catalog-agent
+workerSelector:
+  matchLabels:
+    team: catalog
+containers:
+- name: agent
+  image: mirror.gcr.io/library/python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+  command:
+  - python3
+  - -u
+  - -c
+  - |
+    print("python starting", flush=True)
+    import http.server, json, os, signal, socket, time, uuid
+
+    STATE = {
+        "session_id": uuid.uuid4().hex[:8],
+        "turns": 0,
+        "sigterm_received": False,
+        "sigterm_at": None,
+        "boot_host": socket.gethostname(),
+    }
+
+    def on_sigterm(signum, frame):
+        STATE["sigterm_received"] = True
+        STATE["sigterm_at"] = time.time()
+        print(
+            f"SIGTERM caught; holding state turns={STATE['turns']} session={STATE['session_id']} for SuspendActor",
+            flush=True,
+        )
+
+    signal.signal(signal.SIGTERM, on_sigterm)
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == "/readyz":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok\n")
+                return
+            payload = json.dumps({**STATE, "current_host": socket.gethostname(), "pid": os.getpid()}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(payload + b"\n")
+
+        def do_POST(self):
+            STATE["turns"] += 1
+            with open("/tmp/turns.txt", "w") as f:
+                f.write(str(STATE["turns"]))
+            payload = json.dumps({**STATE, "current_host": socket.gethostname(), "pid": os.getpid()}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(payload + b"\n")
+
+    print("listening on :80", flush=True)
+    http.server.ThreadingHTTPServer(("0.0.0.0", 80), Handler).serve_forever()
+  wakeupProbe:
+    httpGet:
+      path: /readyz
+      port: 80
+    timeoutSeconds: 60
+resources:
+  limits:
+    cpuMillicores: 250
+    memoryBytes: 268435456 # 256Mi (up to 4 sandboxes per 1 CPU / 2Gi worker Pod)
+snapshotConfig:
+  preferredFidelity: SNAPSHOT_FIDELITY_MEMORY
